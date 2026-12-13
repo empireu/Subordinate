@@ -149,7 +149,7 @@ public sealed class PendingLedger(SessionRecord record)
         };
     }
 
-    public void Close()
+    public void Close(string requestedBy)
     {
         foreach (var item in Record.Pending.Where(item => item.Status == PendingStatuses.Pending))
         {
@@ -159,7 +159,7 @@ public sealed class PendingLedger(SessionRecord record)
             {
                 DecidedAt = DateTimeOffset.UtcNow,
                 Scope = "once",
-                Reason = "The session was closed by the supervisor."
+                Reason = $"The session was closed by the {requestedBy}."
             };
         }
     }
@@ -180,7 +180,8 @@ public sealed class PendingLedger(SessionRecord record)
 
     public static string BuildClosedMessage(PendingRecord item)
     {
-        return $"CLOSED {item.Id}: the supervisor closed the session and dropped this call. It was not executed and will not be decided. Do not retry it unless the supervisor asks.";
+        var reason = item.Decision?.Reason ?? "The session was closed by the supervisor.";
+        return $"CLOSED {item.Id}: this call was dropped. {reason} It was not executed and will not be decided. Do not retry it unless the supervisor asks.";
     }
 
     public static string BuildDuplicateMessage(PendingRecord item)

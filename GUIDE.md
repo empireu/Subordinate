@@ -25,7 +25,7 @@ Every shell command and file write a subagent attempts is classified determinist
 2. Clone this repository.
 3. Open Claude Code/The Agent in the repository and say: "Read GUIDE.md and set up Subordinate for me, following Part 2."
 4. When the agent is done, try it in any project: "Have Subordinate review the changes in this branch from three angles", or "Have Subordinate write tests for this spec."
-5. To watch the subagents work, open a new terminal and run `subordinate-tui`. The setup puts it on your PATH. It lists the sessions that are running or may need attention, running first, with a live hint of what each one is doing. Press `a` to include finished and stopped sessions. Press Enter to open one and see its full history, with the reasoning streaming in at the bottom. Esc goes back, `q` quits from the list. Press ctrl+x twice to stop a running session; the agent is told you stopped it and will not resume it until you ask. Windows Terminal or any terminal with 24-bit color shows the intended colors.
+5. To watch the subagents work, open a new terminal and run `subordinate-tui`. The setup puts it on your PATH. It lists the sessions that are running or may need attention, running first, with a live hint of what each one is doing. Press `a` to include finished and stopped sessions. Press Enter to open one and see its full history, with the reasoning streaming in at the bottom. Esc goes back, `q` quits from the list. Press ctrl+x twice to stop a running session; the agent is told you stopped it and will not resume it until you ask. Press ctrl+x three times to close a leftover session that is not running, which drops its pending approvals. Windows Terminal or any terminal with 24-bit color shows the intended colors.
 
 ### Good to know
 

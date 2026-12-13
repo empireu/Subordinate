@@ -113,9 +113,11 @@ subordinate-tui [--home DIR] [--all]
 subordinate-tui --print [--home DIR] [--all] [--session NAME [--workdir DIR]] [--width N] [--wait-seconds S]
 ```
 
-Keys: up, down, page up, page down, home and end move or scroll; enter opens; esc goes back or quits from the list; `q` goes back or quits; `a` toggles all sessions; `r` shows or hides reasoning; `o` shows or hides full tool outputs; `f` follows the live history; ctrl+x pressed twice within two seconds stops the selected or open session.
+Keys: up, down, page up, page down, home and end move or scroll; enter opens; esc goes back or quits from the list; `q` goes back or quits; `a` toggles all sessions; `r` shows or hides reasoning; `o` shows or hides full tool outputs; `f` follows the live history; ctrl+x pressed twice stops the selected or open session while it runs, and pressed three times closes it when it is not running. Each press must follow the last within two seconds.
 
 A session stopped from the monitor stays resumable, but `wait`, `status` and `result.md` tell the supervisor that the user stopped it and that it must not be resumed until the user says so. When it is resumed, the subagent is told that the user stopped the previous run.
+
+Closing a session from the monitor does the same as `subordinate close`, except that the session records that the user closed it. It is refused when the session changed after the monitor last read it.
 
 The default list shows sessions that are running or starting, awaiting approval, at a limit, interrupted or failed. Finished and stopped sessions are hidden. `a` shows every session. Running sessions come first, then sessions awaiting approval, then the rest by update time.
 

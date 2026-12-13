@@ -104,7 +104,9 @@ internal static class TuiCommandLine
           r       show or hide reasoning in the detail view
           o       show or hide full tool outputs in the detail view
           f       follow the live history
-          ctrl+x  press twice within two seconds to stop the selected or open session
+          ctrl+x  press twice to stop the selected or open session while it runs,
+                  or three times to close it when it is not running;
+                  each press must follow the last within two seconds
         """;
 
     public static (TuiOptions? Options, string? Error) Parse(IReadOnlyList<string> args)

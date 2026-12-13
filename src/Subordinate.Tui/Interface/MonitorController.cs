@@ -1,4 +1,5 @@
 using KnowledgeSystem.Ai.Providers.Abstractions;
+using Subordinate.Core;
 using Subordinate.Core.Platform;
 using Subordinate.Core.Sessions;
 using Subordinate.Tui.Data;
@@ -15,6 +16,8 @@ public sealed class MonitorController
 {
     private const int HintTailFactor = 4;
     private const int MinimumHintTailCharacters = 256;
+    private const int StopKeyPresses = 2;
+    private const int CloseKeyPresses = 3;
     private static readonly TimeSpan RegistryCleanupInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan StopConfirmWindow = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan StopNoticeDuration = TimeSpan.FromSeconds(5);
@@ -34,6 +37,7 @@ public sealed class MonitorController
 
     private string? _selectedDirectory;
     private string? _selectedName;
+    private int _selectedIndex;
     private bool _showAll;
     private bool _detailOpen;
     private bool _showReasoning;
@@ -56,6 +60,8 @@ public sealed class MonitorController
     private string? _stopArmedDirectory;
     private string? _stopArmedName;
     private DateTimeOffset _stopArmedAt;
+    private bool _stopArmedForClose;
+    private int _stopPresses;
     private string? _stopNotice;
     private DateTimeOffset _stopNoticeUntil;
     private bool _footerWarning;
@@ -133,6 +139,7 @@ public sealed class MonitorController
             return;
         }
 
+        _selectedIndex = index;
         _selectedDirectory = _sessions[index].Directory;
         _selectedName = _sessions[index].Name;
     }
@@ -266,24 +273,62 @@ public sealed class MonitorController
             return;
         }
 
-        if (session.DisplayState != SessionStates.Running)
+        if (session.DisplayState == SessionStates.Finished)
         {
             _stopArmedDirectory = null;
-            ShowStopNotice($"session {session.Name} is not running", now);
+            ShowStopNotice($"session {session.Name} is already finished", now);
+            Refresh();
+            return;
         }
-        else if (_stopArmedDirectory != null && string.Equals(_stopArmedDirectory, session.Directory, PlatformServices.Current.Paths.Comparison) && now - _stopArmedAt <= StopConfirmWindow)
+
+        _stopPresses = IsStopArmedFor(session, now) ? _stopPresses + 1 : 1;
+        _stopArmedDirectory = session.Directory;
+        _stopArmedName = session.Name;
+        _stopArmedAt = now;
+        _stopArmedForClose = session.DisplayState != SessionStates.Running;
+
+        if (RemainingStopPresses() <= 0)
         {
             _stopArmedDirectory = null;
-            RequestStop(session, now);
-        }
-        else
-        {
-            _stopArmedDirectory = session.Directory;
-            _stopArmedName = session.Name;
-            _stopArmedAt = now;
+
+            if (_stopArmedForClose)
+            {
+                CloseSession(session, now);
+            }
+            else
+            {
+                RequestStop(session, now);
+            }
         }
 
         Refresh();
+    }
+
+    private bool IsStopArmedFor(SessionSummary? session, DateTimeOffset now)
+    {
+        return _stopArmedDirectory != null
+            && session != null
+            && string.Equals(_stopArmedDirectory, session.Directory, PlatformServices.Current.Paths.Comparison)
+            && _stopArmedForClose == (session.DisplayState != SessionStates.Running)
+            && now - _stopArmedAt <= StopConfirmWindow;
+    }
+
+    private int RemainingStopPresses()
+    {
+        return (_stopArmedForClose ? CloseKeyPresses : StopKeyPresses) - _stopPresses;
+    }
+
+    private void CloseSession(SessionSummary session, DateTimeOffset now)
+    {
+        try
+        {
+            SessionCloser.Close(new SessionStore(_window.Home), new SessionPaths(session.Directory), StopRequesters.User, session.UpdatedAt);
+            ShowStopNotice($"closed session {session.Name}", now);
+        }
+        catch (Exception ex) when (ex is SubordinateException or IOException or UnauthorizedAccessException)
+        {
+            ShowStopNotice($"could not close session {session.Name}: {ex.Message}", now);
+        }
     }
 
     private void RequestStop(SessionSummary session, DateTimeOffset now)
@@ -376,7 +421,7 @@ public sealed class MonitorController
 
         if (selectedIndex < 0)
         {
-            selectedIndex = _sessions.Count > 0 ? 0 : -1;
+            selectedIndex = Math.Min(_selectedIndex, _sessions.Count - 1);
         }
 
         _window.List.SelectedItem = selectedIndex >= 0 ? selectedIndex : null;
@@ -737,8 +782,9 @@ public sealed class MonitorController
     private void UpdateFooter(CatalogSnapshot snapshot, IReadOnlyList<SessionSummary> sessions)
     {
         var now = DateTimeOffset.UtcNow;
+        var current = CurrentSession();
 
-        if (_stopArmedDirectory != null && (now - _stopArmedAt > StopConfirmWindow || !string.Equals(CurrentSession()?.Directory, _stopArmedDirectory, PlatformServices.Current.Paths.Comparison)))
+        if (!IsStopArmedFor(current, now))
         {
             _stopArmedDirectory = null;
         }
@@ -752,7 +798,9 @@ public sealed class MonitorController
 
         if (_stopArmedDirectory != null)
         {
-            SetTextIfChanged(_window.Footer, $"Press ctrl+x again to stop session {_stopArmedName}");
+            var remaining = RemainingStopPresses();
+            var presses = remaining == 1 ? "again" : $"{remaining} more times";
+            SetTextIfChanged(_window.Footer, $"Press ctrl+x {presses} to {(_stopArmedForClose ? "close" : "stop")} session {_stopArmedName}");
             return;
         }
 
@@ -764,7 +812,13 @@ public sealed class MonitorController
         var cachedPercent = input > 0 ? (int)Math.Round(cached * 100.0 / input, MidpointRounding.AwayFromZero) : 0;
         var shownNotice = _stopNotice ?? (_detailOpen ? _historyNotice : _notice);
         var notice = shownNotice != null ? shownNotice + " | " : string.Empty;
-        var keys = _detailOpen ? "esc back  r reasoning  o outputs  f follow  ^x^x stop  q back" : $"enter open  a {(_showAll ? "hide done" : "show all")}  ^x^x stop  q quit";
+        var stopKeys = current?.DisplayState switch
+        {
+            null or SessionStates.Finished => string.Empty,
+            SessionStates.Running => "^x^x stop  ",
+            _ => "^x^x^x close  "
+        };
+        var keys = _detailOpen ? $"esc back  r reasoning  o outputs  f follow  {stopKeys}q back" : $"enter open  a {(_showAll ? "hide done" : "show all")}  {stopKeys}q quit";
         SetTextIfChanged(_window.Footer, $"{notice}{running} running, {approval} awaiting approval, {sessions.Count} shown of {snapshot.Sessions.Count} | in {Units.FormatTokens(input)} ({cachedPercent}% cached) out {Units.FormatTokens(output)} | live: {_server.Status} | {keys}");
     }
 }

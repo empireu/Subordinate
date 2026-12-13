@@ -1,5 +1,6 @@
 using KnowledgeSystem.Ai.Providers.Abstractions;
 using Subordinate.Core.Monitoring;
+using Subordinate.Core.Output;
 using Subordinate.Core.Sessions;
 using Subordinate.Tui.Data;
 using Subordinate.Tui.Interface;
@@ -409,6 +410,140 @@ public class MonitorWindowTests
         Assert.False(harness.StyleAt(row, column + 10).HasFlag(TextStyle.Bold));
     }
 
+    [Fact]
+    public void ThreePressesCloseASessionThatIsNotRunning()
+    {
+        using var harness = new WindowHarness(false);
+        var now = DateTimeOffset.UtcNow;
+        var paths = harness.Data.CreateSession("stale", SessionStates.AwaitingApproval, now.AddMinutes(-5));
+        var record = harness.Data.Store.Load(paths);
+        var runId = harness.Data.Store.CreateRunDirectory(paths, 1, 10);
+        record.Runs.Add(new RunRecord { RunId = runId, Kind = "start", StartedAt = now.AddMinutes(-6), EndedAt = now.AddMinutes(-5), State = SessionStates.AwaitingApproval });
+        record.Pending.Add(new PendingRecord { Id = "0123456789", CallId = "call_1", Tool = "shell", Summary = "rm build.log", DeferralMessage = "PENDING APPROVAL 0123456789: rm build.log" });
+        harness.Data.Store.Save(paths, record);
+        harness.Refresh();
+        Assert.Contains("^x^x^x close", harness.View.Footer.Text);
+
+        harness.Key(Key.X.WithCtrl);
+        Assert.Contains("Press ctrl+x 2 more times to close session stale", harness.Screen);
+        harness.Key(Key.X.WithCtrl);
+        Assert.Contains("Press ctrl+x again to close session stale", harness.Screen);
+        Assert.Equal(SessionStates.AwaitingApproval, harness.Data.Store.Load(paths).State);
+
+        harness.Key(Key.X.WithCtrl);
+        Assert.Contains("closed session stale", harness.Screen);
+
+        var after = harness.Data.Store.Load(paths);
+        Assert.Equal(SessionStates.Finished, after.State);
+        Assert.Equal(0, after.PendingCount);
+        Assert.Contains("closed by the user", after.QueuedMessage, StringComparison.Ordinal);
+        Assert.Contains("closed by the user", Assert.Single(after.Pending).Decision?.Reason, StringComparison.Ordinal);
+        Assert.Contains("closed by the user", File.ReadAllText(RunArtifacts.TextFile(paths.RunDirectory(runId))), StringComparison.Ordinal);
+        Assert.Contains("closed by the user", File.ReadAllText(RunArtifacts.StatusFile(paths.RunDirectory(runId))), StringComparison.Ordinal);
+        harness.Refresh();
+        Assert.Empty(harness.View.Rows);
+    }
+
+    [Fact]
+    public void TwoPressesStopARunningSessionAndAThirdDoesNotCloseIt()
+    {
+        using var harness = new WindowHarness();
+        var paths = harness.Data.CreateRunningSession("busy", DateTimeOffset.UtcNow.AddSeconds(-30));
+        harness.Refresh();
+        Assert.Contains("^x^x stop", harness.View.Footer.Text);
+
+        harness.Key(Key.X.WithCtrl);
+        Assert.Contains("Press ctrl+x again to stop session busy", harness.Screen);
+        Assert.False(File.Exists(paths.StopFile));
+        harness.Key(Key.X.WithCtrl);
+        Assert.Equal(StopRequesters.User, StopRequest.ReadRequester(paths));
+        harness.Key(Key.X.WithCtrl);
+
+        Assert.Equal(SessionStates.Running, harness.Data.Store.Load(paths).State);
+    }
+
+    [Fact]
+    public void PressesStartOverWhenTheRunEndsBetweenThem()
+    {
+        using var harness = new WindowHarness();
+        var paths = harness.Data.CreateRunningSession("ending", DateTimeOffset.UtcNow.AddSeconds(-30));
+        harness.Refresh();
+        harness.Key(Key.X.WithCtrl);
+
+        var record = harness.Data.Store.Load(paths);
+        record.State = SessionStates.AwaitingApproval;
+        harness.Data.Store.Save(paths, record);
+        harness.Refresh();
+        harness.Key(Key.X.WithCtrl);
+
+        Assert.Contains("Press ctrl+x 2 more times to close session ending", harness.Screen);
+        Assert.False(File.Exists(paths.StopFile));
+        Assert.Equal(SessionStates.AwaitingApproval, harness.Data.Store.Load(paths).State);
+    }
+
+    [Fact]
+    public void ClosingIsRefusedWhenTheSessionChangedOrIsLocked()
+    {
+        using var harness = new WindowHarness();
+        var paths = harness.Data.CreateSession("contested", SessionStates.AwaitingApproval, DateTimeOffset.UtcNow.AddMinutes(-5));
+        harness.Refresh();
+
+        using (var sessionLock = SessionLock.TryAcquire(paths))
+        {
+            Assert.NotNull(sessionLock);
+            harness.PressClose();
+            Assert.Contains("could not close session contested: The session is running.", harness.Screen);
+        }
+
+        harness.Data.Store.Save(paths, harness.Data.Store.Load(paths));
+        harness.PressClose();
+
+        Assert.Contains("could not close session contested: The session changed", harness.Screen);
+        Assert.Equal(SessionStates.AwaitingApproval, harness.Data.Store.Load(paths).State);
+    }
+
+    [Fact]
+    public void ClosingKeepsTheCursorPosition()
+    {
+        using var harness = new WindowHarness(false);
+        var now = DateTimeOffset.UtcNow;
+
+        for (var index = 0; index < 4; index++)
+        {
+            harness.Data.CreateSession("stale-" + index, SessionStates.AwaitingApproval, now.AddMinutes(-index - 1));
+        }
+
+        harness.Refresh();
+        harness.Key(Key.CursorDown);
+        harness.Key(Key.CursorDown);
+        harness.PressClose();
+        harness.Refresh();
+
+        Assert.Equal(3, harness.View.Rows.Count);
+        Assert.Equal(2, harness.View.List.SelectedItem);
+
+        harness.PressClose();
+        harness.Refresh();
+
+        Assert.Equal(2, harness.View.Rows.Count);
+        Assert.Equal(1, harness.View.List.SelectedItem);
+    }
+
+    [Fact]
+    public void AFinishedSessionIsNotClosedAgain()
+    {
+        using var harness = new WindowHarness();
+        var paths = harness.Data.CreateSession("done", SessionStates.Finished, DateTimeOffset.UtcNow.AddMinutes(-1));
+        harness.Refresh();
+        var updatedAt = harness.Data.Store.Load(paths).UpdatedAt;
+
+        harness.PressClose();
+
+        Assert.Contains("session done is already finished", harness.Screen);
+        Assert.DoesNotContain("^x", harness.View.Footer.Text);
+        Assert.Equal(updatedAt, harness.Data.Store.Load(paths).UpdatedAt);
+    }
+
     private static ChatMessage Assistant(string text)
     {
         return new ChatMessage { Role = ChatRole.Assistant, Contents = [new TextContent { Text = text }] };
@@ -502,6 +637,14 @@ public class MonitorWindowTests
         {
             _app.InjectKey(key);
             Draw();
+        }
+
+        public void PressClose()
+        {
+            for (var press = 0; press < 3; press++)
+            {
+                Key(Terminal.Gui.Input.Key.X.WithCtrl);
+            }
         }
 
         public void OpenFirst()

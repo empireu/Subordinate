@@ -645,64 +645,11 @@ internal static class SessionCommands
     {
         var store = new SessionStore(SubordinateConfig.ResolveHome());
         var (paths, _) = SessionResolver.Resolve(store, commandLine.Required("name"), commandLine.Single("workdir"));
-
-        using (var sessionLock = SessionLock.TryAcquire(paths) ?? throw new SubordinateException(ErrorCode.SessionBusy, "The session is running. Stop it before closing it."))
-        {
-            var record = store.Load(paths);
-            var ledger = new PendingLedger(record);
-            ledger.Close();
-            record.State = SessionStates.Finished;
-            record.Error = null;
-            record.QueuedMessage ??= "The session was closed by the supervisor. Pending items were dropped.";
-
-            if (record.CurrentRun is { } run)
-            {
-                run.State = SessionStates.Finished;
-                run.EndedAt ??= DateTimeOffset.UtcNow;
-            }
-
-            store.Save(paths, record);
-
-            var runDirectory = SessionResolver.CurrentRunDirectory(paths, record);
-
-            if (runDirectory != null)
-            {
-                RunArtifacts.WritePending(runDirectory, record);
-
-                if (record.CurrentRun is { } currentRun)
-                {
-                    var text = record.FinalText ?? "The session was closed by the supervisor. Pending items were dropped.";
-                    RunArtifacts.WriteResult(runDirectory, record, currentRun, text);
-                    WriteClosedStatus(runDirectory, record, currentRun);
-                }
-            }
-
-            var closed = record.Pending.Count(item => item.Status == PendingStatuses.Closed);
-            var envelope = Envelope.ForSession("close", record, runDirectory, writer => writer.WriteNumber("closed_pending", closed), record.State);
-            return new CommandResult(envelope, $"Closed session \"{record.Name}\". {closed} pending item(s) were dropped.");
-        }
-    }
-
-    private static void WriteClosedStatus(string runDirectory, SessionRecord record, RunRecord run)
-    {
-        var endedAt = run.EndedAt ?? DateTimeOffset.UtcNow;
-
-        RunArtifacts.WriteStatus(runDirectory, new StatusSnapshot
-        {
-            Session = record.Name,
-            Workdir = record.Workdir,
-            RunId = run.RunId,
-            State = SessionStates.Finished,
-            ProcessId = Environment.ProcessId,
-            StartedAt = run.StartedAt,
-            ElapsedSeconds = (endedAt - run.StartedAt).TotalSeconds,
-            PendingCount = record.PendingCount,
-            RunCounters = run.Counters,
-            SessionCounters = record.Counters,
-            TurnsRemaining = record.Limits.MaxTurns > 0 ? Math.Max(0, record.Limits.MaxTurns - run.Counters.ModelCalls) : 0,
-            LastActivity = "closed by the supervisor",
-            ContextTokens = record.ContextTokens
-        });
+        var record = SessionCloser.Close(store, paths, StopRequesters.Supervisor);
+        var runDirectory = SessionResolver.CurrentRunDirectory(paths, record);
+        var closed = record.Pending.Count(item => item.Status == PendingStatuses.Closed);
+        var envelope = Envelope.ForSession("close", record, runDirectory, writer => writer.WriteNumber("closed_pending", closed), record.State);
+        return new CommandResult(envelope, $"Closed session \"{record.Name}\". {closed} pending item(s) were dropped.");
     }
 
     public static CommandResult Stop(CommandLine commandLine)
