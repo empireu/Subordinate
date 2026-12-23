@@ -12,6 +12,10 @@
         <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+        <PublishAot>true</PublishAot>
+    </PropertyGroup>
+
     <PropertyGroup>
         <SubordinateHomeDirectory Condition="'$(SUBORDINATE_HOME)' != ''">$(SUBORDINATE_HOME)</SubordinateHomeDirectory>
         <SubordinateHomeDirectory Condition="'$(SUBORDINATE_HOME)' == ''">$(USERPROFILE)\.subordinate</SubordinateHomeDirectory>
@@ -35,6 +39,13 @@
     <ItemGroup>
         <ProjectReference Include="..\Subordinate.Core\Subordinate.Core.csproj" />
     </ItemGroup>
+
+    <Target Name="StripVsWhereWarningFromLinkerPath" AfterTargets="SetupOSSpecificProps" Condition="'$(OS)' == 'Windows_NT'">
+        <PropertyGroup>
+            <CppLinker Condition="$(CppLinker.Contains(';'))">$(CppLinker.Substring($([MSBuild]::Add($(CppLinker.LastIndexOf(';')), 1))))</CppLinker>
+            <CppLibCreator Condition="$(CppLibCreator.Contains(';'))">$(CppLibCreator.Substring($([MSBuild]::Add($(CppLibCreator.LastIndexOf(';')), 1))))</CppLibCreator>
+        </PropertyGroup>
+    </Target>
 
     <Target Name="DeployToSubordinateHome" AfterTargets="Build" Condition="'$(SubordinateDeploying)' != 'true' And '$(OS)' == 'Windows_NT'">
         <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true;PublishDir=$(SubordinatePublishDirectory);SubordinateDeploying=true" />

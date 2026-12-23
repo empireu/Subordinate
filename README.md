@@ -13,6 +13,8 @@ dotnet test tests/Subordinate.Tests
 
 Every build also publishes a self-contained copy and deploys it to `bin` under the Subordinate home. On Windows that is `%SUBORDINATE_HOME%\bin`, or `%USERPROFILE%\.subordinate\bin` when the variable is not set, and the program is `subordinate.exe`. On Linux that is `$SUBORDINATE_HOME/bin`, or `~/.subordinate/bin` when the variable is not set, and the program is `subordinate`. The copy needs no installed .NET runtime and does not break when the repo is cleaned. If a session is running from that copy, its files are locked. The deploy then logs a warning and keeps the old copy, and the next build retries.
 
+A Release build (`dotnet build Subordinate.slnx -c Release -m:1`) compiles `subordinate` ahead of time to native code, which makes every command start much faster. It takes longer to build and needs the native toolchain: the Visual Studio C++ build tools on Windows, or clang and the zlib headers on Linux. A Debug build deploys the slower version over it.
+
 The same build deploys the session monitor to `bin/tui` under the home, as `subordinate-tui.exe` on Windows and `subordinate-tui` on Linux. Put that folder on your PATH to start it by name from any terminal; [GUIDE.md](GUIDE.md#22-build-and-deploy) has the commands for both platforms. See [Session monitor](#session-monitor).
 
 ## Configuration
@@ -156,6 +158,9 @@ Exit code 0 means the command did what was asked, whatever state the session is 
 start    --name N --policy P [--policy P2] (--prompt TEXT | --prompt-file F | --prompt-file -)
          [--system-prompt TEXT | --system-prompt-file F] [--workdir D] [--shell bash|powershell|pwsh] [--model ALIAS]
          [--max-turns N] [--max-minutes M] [--shell-timeout S] [--wait]
+start    --name N --no-tools (--prompt TEXT | --prompt-file F | --prompt-file -)
+         [--system-prompt TEXT | --system-prompt-file F] [--workdir D] [--model ALIAS]
+         [--max-turns N] [--max-minutes M] [--wait]
 resume   --name N [--workdir D] [--approve ID,ID] [--approve-session ID] [--deny ID[:reason]]
          [--message TEXT | --message-file F] [--max-turns N] [--max-minutes M] [--wait]
 status   --name N [--workdir D]
@@ -175,6 +180,8 @@ init
 A session is identified by the pair (workdir, name). `--workdir` defaults to the current directory. Commands other than `start` also find a session by name alone when the name is unique.
 
 `start` and `resume` return as soon as a detached worker process has taken the session. Follow the run with `status` or block on it with `wait`. Pass `--wait` to run in the foreground instead.
+
+`start --no-tools` is for plain questions. The model gets no tools and a short built-in system prompt instead of `system-prompt.md` and the session block; supervisor instructions are still added. No shell is located or checked, so it starts faster. It cannot be combined with `--policy`, `--shell` or `--shell-timeout`. The choice is fixed for the life of the session.
 
 When `wait` or a `--wait` run ends, the summary includes the subagent's final answer. When the session is waiting for approval, it includes the subagent's last message instead. Text past 20000 characters is cut, with a pointer to `result.md` for the rest.
 

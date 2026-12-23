@@ -409,6 +409,7 @@ subordinate start --name <name> --workdir "<absolute repo path>" --policy readon
 - Write the task to a file with the Write tool and pass `--prompt-file`. Do not build task files with bash heredocs. `--prompt "<text>"` is fine for one line.
 - The subagent cannot ask you questions mid-task and only its final answer reaches you. Write a self-contained task: the goal, the relevant paths, what to leave alone, and what the final answer must contain.
 - `--system-prompt-file <path>` adds standing instructions for the whole session, such as the project's rules or a review checklist.
+- For a plain question that needs no files or commands, pass `--no-tools` instead of `--policy`. The model then gets no tools and answers directly.
 - `start` returns immediately. Then block on it:
 
 ```

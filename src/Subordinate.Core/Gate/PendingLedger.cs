@@ -14,7 +14,7 @@ public sealed class PendingLedger(SessionRecord record)
 {
     public SessionRecord Record { get; } = record;
 
-    public PolicySet Policy { get; } = PolicySet.FromTokens(record.Policy);
+    public PolicySet Policy { get; } = record.NoTools ? PolicySet.Empty : PolicySet.FromTokens(record.Policy);
 
     /// <summary>
     ///     Derives a short, stable approval id from a tool call id. The same call id always produces the same id.

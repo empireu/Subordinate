@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using KnowledgeSystem.Ai.Providers.Abstractions;
 
+using Subordinate.Core.Json;
 using Subordinate.Core.Platform;
 
 namespace Subordinate.Core.Sessions;
@@ -139,6 +140,8 @@ public sealed class SessionStore
         IgnoreReadOnlyProperties = true
     };
 
+    internal static readonly SessionJsonContext JsonContext = new(new JsonSerializerOptions(RecordJsonOptions));
+
     public SessionStore(string home)
     {
         Home = home;
@@ -237,7 +240,7 @@ public sealed class SessionStore
         {
             using var stream = new FileStream(paths.RecordFile, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             record.UpdatedAt = DateTimeOffset.UtcNow;
-            stream.Write(new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(record, RecordJsonOptions)));
+            stream.Write(new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(record, JsonContext.SessionRecord)));
         }
         catch (IOException) when (File.Exists(paths.RecordFile))
         {
@@ -253,7 +256,7 @@ public sealed class SessionStore
         try
         {
             var content = ReadRecordText(paths);
-            var record = JsonSerializer.Deserialize<SessionRecord>(content, RecordJsonOptions);
+            var record = JsonSerializer.Deserialize(content, JsonContext.SessionRecord);
 
             if (record == null || record.Schema != 1)
             {
@@ -295,7 +298,7 @@ public sealed class SessionStore
     public void Save(SessionPaths paths, SessionRecord record)
     {
         record.UpdatedAt = DateTimeOffset.UtcNow;
-        WriteAtomically(paths.RecordFile, JsonSerializer.Serialize(record, RecordJsonOptions));
+        WriteAtomically(paths.RecordFile, JsonSerializer.Serialize(record, JsonContext.SessionRecord));
     }
 
     public static void WriteAtomically(string path, string content)

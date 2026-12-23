@@ -95,7 +95,7 @@ public sealed class SubordinateGate(PendingLedger ledger, Func<string> currentRu
 
     private static string SerializeArguments(AgentToolFrame.RunningFrame frame)
     {
-        var values = new Dictionary<string, object?>();
+        var values = new Dictionary<string, object>();
 
         foreach (var (argument, value) in frame.Args.Arguments)
         {
@@ -105,6 +105,6 @@ public sealed class SubordinateGate(PendingLedger ledger, Func<string> currentRu
             }
         }
 
-        return System.Text.Json.JsonSerializer.Serialize(values);
+        return System.Text.Json.JsonSerializer.Serialize(values, KnowledgeSystem.Agents.Tools.ToolJsonContext.Default.DictionaryStringObject);
     }
 }

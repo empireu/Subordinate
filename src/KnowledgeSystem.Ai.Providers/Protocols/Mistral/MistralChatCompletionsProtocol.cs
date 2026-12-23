@@ -21,10 +21,10 @@ public sealed class MistralChatCompletionsProtocol : IChatProtocol
         Timeout = Timeout.InfiniteTimeSpan
     };
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    private static readonly MistralJsonContext JsonContext = new(new JsonSerializerOptions
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
+    });
 
     public string ProtocolId => ProtocolIdValue;
 
@@ -106,7 +106,7 @@ public sealed class MistralChatCompletionsProtocol : IChatProtocol
 
                 try
                 {
-                    chunk = JsonSerializer.Deserialize<MistralCompletionChunk>(data, JsonOptions);
+                    chunk = JsonSerializer.Deserialize(data, JsonContext.MistralCompletionChunk);
                 }
                 catch (JsonException exception)
                 {
@@ -183,7 +183,7 @@ public sealed class MistralChatCompletionsProtocol : IChatProtocol
     {
         var url = request.Endpoint.ToString().TrimEnd('/') + "/chat/completions";
         var body = MistralRequestMapper.Map(request.Request);
-        var json = JsonSerializer.SerializeToUtf8Bytes(body, JsonOptions);
+        var json = JsonSerializer.SerializeToUtf8Bytes(body, JsonContext.MistralChatRequest);
 
         var httpRequest = new HttpRequestMessage(HttpMethod.Post, url)
         {

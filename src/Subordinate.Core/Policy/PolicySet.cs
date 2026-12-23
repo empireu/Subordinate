@@ -22,6 +22,8 @@ public sealed class PolicySet
         CommandGrants = commandGrants;
     }
 
+    public static PolicySet Empty { get; } = new(new HashSet<Capability>(), []);
+
     /// <summary>
     ///     The capabilities granted for every call.
     /// </summary>

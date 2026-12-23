@@ -4,6 +4,7 @@ using KnowledgeSystem.Ai.Providers.Abstractions;
 using KnowledgeSystem.Ai.Providers.Configuration;
 using KnowledgeSystem.Ai.Providers.Protocols.Mistral;
 using KnowledgeSystem.Ai.Providers.Providers;
+using Subordinate.Core.Json;
 using Subordinate.Core.Running;
 
 namespace Subordinate.Core.Configuration;
@@ -105,6 +106,8 @@ public sealed class SubordinateConfig
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
+    private static readonly ConfigJsonContext JsonContext = new(new JsonSerializerOptions(JsonOptions));
+
     public Dictionary<string, ProviderEntry> Providers { get; set; } = [];
 
     public Dictionary<string, ModelEntry> Models { get; set; } = [];
@@ -148,7 +151,7 @@ public sealed class SubordinateConfig
         SubordinateConfig? config;
         try
         {
-            config = JsonSerializer.Deserialize<SubordinateConfig>(File.ReadAllText(path), JsonOptions);
+            config = JsonSerializer.Deserialize(File.ReadAllText(path), JsonContext.SubordinateConfig);
         }
         catch (JsonException ex)
         {
@@ -242,7 +245,7 @@ public sealed class SubordinateConfig
             DefaultModel = "default"
         };
 
-        return JsonSerializer.Serialize(template, JsonOptions).ReplaceLineEndings("\n");
+        return JsonSerializer.Serialize(template, JsonContext.SubordinateConfig).ReplaceLineEndings("\n");
     }
 
     /// <summary>

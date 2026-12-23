@@ -34,7 +34,16 @@ internal static class SessionCommands
             throw new SubordinateException(ErrorCode.WorkdirMissing, $"The workdir {workdir} does not exist.");
         }
 
-        if (!PolicySet.TryParse(commandLine.All("policy"), out var policy, out var policyError))
+        var noTools = commandLine.Has("no-tools");
+
+        if (noTools && (commandLine.All("policy").Count > 0 || commandLine.All("shell").Count > 0 || commandLine.All("shell-timeout").Count > 0))
+        {
+            throw new SubordinateException(ErrorCode.InvalidArguments, "--no-tools cannot be combined with --policy, --shell or --shell-timeout, because the session has no tools.");
+        }
+
+        PolicySet? policy = null;
+
+        if (!noTools && !PolicySet.TryParse(commandLine.All("policy"), out policy, out var policyError))
         {
             throw new SubordinateException(ErrorCode.BadPolicy, policyError);
         }
@@ -49,22 +58,42 @@ internal static class SessionCommands
 
         var home = SubordinateConfig.ResolveHome();
         var config = SubordinateConfig.Load(home);
-        var (basePrompt, _) = SubordinateConfig.LoadBasePrompt(home);
         var (alias, model, provider) = config.ResolveModel(commandLine.Single("model"));
         SubordinateConfig.CreateProvider(model.Provider, provider, model);
 
-        var shellToken = commandLine.Single("shell") ?? config.Defaults.Shell;
-        if (!ShellKindNames.TryParse(shellToken, out var shellKind))
+        var shellRecord = new ShellRecord { Kind = "none", Dialect = "none" };
+        string systemPrompt;
+
+        if (noTools)
         {
-            throw new SubordinateException(ErrorCode.InvalidArguments, $"Unknown shell \"{shellToken}\". Use bash, powershell or pwsh.");
+            systemPrompt = SubordinateAgent.BuildNoToolsSystemPrompt(supervisorInstructions);
+        }
+        else
+        {
+            var (basePrompt, _) = SubordinateConfig.LoadBasePrompt(home);
+            var shellToken = commandLine.Single("shell") ?? config.Defaults.Shell;
+
+            if (!ShellKindNames.TryParse(shellToken, out var shellKind))
+            {
+                throw new SubordinateException(ErrorCode.InvalidArguments, $"Unknown shell \"{shellToken}\". Use bash, powershell or pwsh.");
+            }
+
+            if (!PlatformServices.Current.Paths.SupportsShellWorkingDirectory(shellKind, workdir))
+            {
+                throw new SubordinateException(ErrorCode.WorkdirMissing, $"The workdir {workdir} is not on a drive letter, which the bash shell requires.");
+            }
+
+            var shell = ShellLocator.Locate(shellKind, config.Shells);
+            shellRecord = new ShellRecord
+            {
+                Kind = shell.Kind.ToToken(),
+                Dialect = shell.Kind.DialectName(),
+                ExecutablePath = shell.ExecutablePath,
+                Version = shell.Version
+            };
+            systemPrompt = SubordinateAgent.BuildSystemPrompt(basePrompt, workdir, shellKind, policy!, supervisorInstructions);
         }
 
-        if (!PlatformServices.Current.Paths.SupportsShellWorkingDirectory(shellKind, workdir))
-        {
-            throw new SubordinateException(ErrorCode.WorkdirMissing, $"The workdir {workdir} is not on a drive letter, which the bash shell requires.");
-        }
-
-        var shell = ShellLocator.Locate(shellKind, config.Shells);
         var now = DateTimeOffset.UtcNow;
 
         var record = new SessionRecord
@@ -72,15 +101,10 @@ internal static class SessionCommands
             Name = name,
             Workdir = workdir,
             CreatedAt = now,
-            Shell = new ShellRecord
-            {
-                Kind = shell.Kind.ToToken(),
-                Dialect = shell.Kind.DialectName(),
-                ExecutablePath = shell.ExecutablePath,
-                Version = shell.Version
-            },
+            NoTools = noTools,
+            Shell = shellRecord,
             Model = new ModelRecord { Alias = alias, Provider = model.Provider, ModelId = model.Model },
-            Policy = policy!.Tokens.ToList(),
+            Policy = policy?.Tokens.ToList() ?? [],
             Limits = new LimitsRecord
             {
                 MaxTurns = commandLine.Integer("max-turns", 1, 10_000) ?? config.Defaults.MaxTurns,
@@ -97,7 +121,7 @@ internal static class SessionCommands
         {
             record.Transcript = store.AppendTranscript(paths, record.Transcript,
             [
-                new ChatMessage { Role = ChatRole.System, Contents = [new TextContent { Text = SubordinateAgent.BuildSystemPrompt(basePrompt, workdir, shellKind, policy!, supervisorInstructions) }] },
+                new ChatMessage { Role = ChatRole.System, Contents = [new TextContent { Text = systemPrompt }] },
                 new ChatMessage { Role = ChatRole.User, Contents = [new TextContent { Text = prompt }] }
             ]);
             store.Save(paths, record);
@@ -208,7 +232,7 @@ internal static class SessionCommands
 
             if (wait)
             {
-                var runner = RunFactory.CreateRunner(config, store, paths, record, runId);
+                var runner = RunFactory.CreateRunner(config, store, paths, record, runId, command == "start");
                 var outcome = await runner.RunAsync(LimitsFor(record), CancellationToken.None);
                 record = store.Load(paths);
                 return FinishedResult(command, paths, record, outcome.State);
@@ -224,7 +248,7 @@ internal static class SessionCommands
 
         if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            arguments.Add(typeof(SessionCommands).Assembly.Location);
+            arguments.Add(Path.Combine(AppContext.BaseDirectory, "subordinate.dll"));
         }
 
         arguments.AddRange(["__worker", "--session-dir", paths.Directory, "--run-id", runId]);

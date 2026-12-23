@@ -9,7 +9,7 @@ internal static class Program
 {
     private static readonly Dictionary<string, (string[] Options, string[] Switches)> Commands = new(StringComparer.Ordinal)
     {
-        ["start"] = (["name", "workdir", "policy", "prompt", "prompt-file", "system-prompt", "system-prompt-file", "shell", "model", "max-turns", "max-minutes", "shell-timeout"], ["wait"]),
+        ["start"] = (["name", "workdir", "policy", "prompt", "prompt-file", "system-prompt", "system-prompt-file", "shell", "model", "max-turns", "max-minutes", "shell-timeout"], ["wait", "no-tools"]),
         ["resume"] = (["name", "workdir", "approve", "approve-session", "deny", "message", "message-file", "max-turns", "max-minutes"], ["wait"]),
         ["status"] = (["name", "workdir"], []),
         ["wait"] = (["name", "workdir", "timeout-seconds"], []),

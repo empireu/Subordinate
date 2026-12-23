@@ -11,7 +11,7 @@ namespace Subordinate.Core.Running;
 /// </summary>
 public static class RunFactory
 {
-    public static SessionRunner CreateRunner(SubordinateConfig config, SessionStore store, SessionPaths paths, SessionRecord record, string runId)
+    public static SessionRunner CreateRunner(SubordinateConfig config, SessionStore store, SessionPaths paths, SessionRecord record, string runId, bool shellVerified = false)
     {
         var (_, model, provider) = config.ResolveModel(record.Model.Alias);
         ValidateAutocompaction(record.Model.Alias, model, config.Defaults);
@@ -34,13 +34,19 @@ public static class RunFactory
 
         var chatProvider = SubordinateConfig.CreateProvider(record.Model.Provider, provider, model);
 
-        if (!ShellKindNames.TryParse(record.Shell.Kind, out var kind))
+        var kind = ShellKind.Bash;
+
+        if (!record.NoTools && !ShellKindNames.TryParse(record.Shell.Kind, out kind))
         {
             throw new SubordinateException(ErrorCode.StateConflict, $"The session records an unknown shell \"{record.Shell.Kind}\".");
         }
 
         var shell = new ShellInfo(kind, record.Shell.ExecutablePath, record.Shell.Version);
-        ShellLocator.VerifyUnchanged(shell);
+
+        if (!record.NoTools && !shellVerified)
+        {
+            ShellLocator.VerifyUnchanged(shell);
+        }
 
         var secretVariables = new List<string>();
         foreach (var entry in config.Providers.Values)

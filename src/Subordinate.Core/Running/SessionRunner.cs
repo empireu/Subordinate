@@ -171,7 +171,7 @@ public sealed class SessionRunner
             Temperature = _requestOptions.Temperature,
             MaxOutputTokens = _requestOptions.MaxOutputTokens,
             ReasoningEffort = _requestOptions.ReasoningEffort,
-            ToolChoice = "none",
+            ToolChoice = _record.NoTools ? null : "none",
             PromptCacheKey = _requestOptions.PromptCacheKey,
             Metadata = _requestOptions.Metadata != null && _requestOptions.PromptCacheKey != null
                 ? CreateVibeMetadata(_requestOptions.PromptCacheKey, "secondary_call")
@@ -275,7 +275,7 @@ public sealed class SessionRunner
 
     private async Task<string> RunCoreAsync(RunLimits limits, CancellationToken cancellationToken)
     {
-        var shell = ParseShell(_record.Shell.Kind);
+        var shell = _record.NoTools ? _executor.Shell : ParseShell(_record.Shell.Kind);
         var environment = new ToolEnvironment
         {
             Workdir = _record.Workdir,
@@ -312,7 +312,7 @@ public sealed class SessionRunner
         var ledger = new PendingLedger(_record);
         _ledger = ledger;
         var gate = new SubordinateGate(ledger, () => _runId, MarkExecutionStartingAsync) { RefuseNewCalls = RefuseToolCalls };
-        var agent = new SubordinateAgent(shell, gate, _images) { KeepRunningAfterAnswer = () => _record.Compaction != null };
+        var agent = new SubordinateAgent(shell, gate, _images, _record.NoTools) { KeepRunningAfterAnswer = () => _record.Compaction != null };
         _counting = new CountingChatProvider(new MonitoredChatProvider(new ImageResolvingChatProvider(_provider, _paths.ImagesDirectory, line => RunArtifacts.AppendLog(_runDirectory, line)), _monitor));
         _runner = new AgentRunner<SubordinateContext>(
             _counting,

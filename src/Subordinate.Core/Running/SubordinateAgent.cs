@@ -13,12 +13,16 @@ namespace Subordinate.Core.Running;
 /// </summary>
 public sealed class SubordinateAgent : Agent<SubordinateContext>
 {
-    public SubordinateAgent(ShellKind shell, IToolCallGate<SubordinateContext> gate, ImageSettings images) : base("subordinate")
+    public SubordinateAgent(ShellKind shell, IToolCallGate<SubordinateContext> gate, ImageSettings images, bool noTools = false) : base("subordinate")
     {
-        ShellToolHandler.Register(ToolRegistry, shell);
-        ReadFileToolHandler.Register(ToolRegistry, images);
-        WriteFileToolHandler.Register(ToolRegistry);
-        EditFileToolHandler.Register(ToolRegistry);
+        if (!noTools)
+        {
+            ShellToolHandler.Register(ToolRegistry, shell);
+            ReadFileToolHandler.Register(ToolRegistry, images);
+            WriteFileToolHandler.Register(ToolRegistry);
+            EditFileToolHandler.Register(ToolRegistry);
+        }
+
         ToolGate = gate;
     }
 
@@ -57,13 +61,25 @@ public sealed class SubordinateAgent : Agent<SubordinateContext>
             Automatically allowed: {string.Join(", ", policy.Capabilities.ToTokens())}.{grants}
             """;
 
-        if (!string.IsNullOrWhiteSpace(supervisorInstructions))
+        return AppendSupervisorInstructions(prompt, supervisorInstructions);
+    }
+
+    public static string BuildNoToolsSystemPrompt(string? supervisorInstructions)
+    {
+        return AppendSupervisorInstructions(NoToolsBasePrompt, supervisorInstructions);
+    }
+
+    private static string AppendSupervisorInstructions(string prompt, string? supervisorInstructions)
+    {
+        if (string.IsNullOrWhiteSpace(supervisorInstructions))
         {
-            prompt += "\n\n# Instructions from the supervisor\n\n" + supervisorInstructions.Trim();
+            return prompt;
         }
 
-        return prompt;
+        return prompt + "\n\n# Instructions from the supervisor\n\n" + supervisorInstructions.Trim();
     }
+
+    public const string NoToolsBasePrompt = "Answer the request directly and completely in plain text. You have no tools, and nobody can answer questions, so your reply is the final answer.";
 
     public const string DefaultBasePrompt = """
         You are a subagent working for a supervising coding agent. You run headless: nobody reads your messages until you finish, and nobody can answer questions mid-task.

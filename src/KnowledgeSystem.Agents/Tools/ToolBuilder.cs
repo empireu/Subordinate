@@ -155,7 +155,7 @@ public sealed class ToolBuilder(string toolId)
                 schema["additionalProperties"] = false;
             }
 
-            var json = JsonSerializer.Serialize(schema);
+            var json = JsonSerializer.Serialize(schema, ToolJsonContext.Default.DictionaryStringObject);
             parametersSchema = JsonDocument.Parse(json).RootElement.Clone();
         }
         else

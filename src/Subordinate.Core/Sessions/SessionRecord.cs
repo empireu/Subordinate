@@ -261,6 +261,8 @@ public sealed class SessionRecord
 
     public DateTimeOffset UpdatedAt { get; set; }
 
+    public bool NoTools { get; set; }
+
     public ShellRecord Shell { get; set; } = new();
 
     public ModelRecord Model { get; set; } = new();

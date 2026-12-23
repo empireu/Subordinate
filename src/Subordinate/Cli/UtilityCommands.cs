@@ -303,7 +303,10 @@ internal static class UtilityCommands
           start   --name N --policy P [--policy P2] (--prompt-file F | --prompt-file - | --prompt TEXT)
                   [--system-prompt TEXT | --system-prompt-file F] [--workdir D] [--shell bash|powershell|pwsh] [--model ALIAS]
                   [--max-turns N] [--max-minutes M] [--shell-timeout S] [--wait]
-          resume  --name N [--workdir D] [--approve ID,ID] [--approve-session ID] [--deny ID[:reason]]
+          start   --name N --no-tools (--prompt-file F | --prompt-file - | --prompt TEXT)
+                  [--system-prompt TEXT | --system-prompt-file F] [--workdir D] [--model ALIAS]
+                  [--max-turns N] [--max-minutes M] [--wait]
+          resume --name N [--workdir D] [--approve ID,ID] [--approve-session ID] [--deny ID[:reason]]
                   [--message TEXT | --message-file F] [--max-turns N] [--max-minutes M] [--wait]
           status  --name N [--workdir D]
           wait    --name N[,N...] [--workdir D] [--timeout-seconds S]

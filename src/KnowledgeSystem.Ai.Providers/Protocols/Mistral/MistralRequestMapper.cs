@@ -118,7 +118,7 @@ internal static class MistralRequestMapper
     {
         var array = new JsonArray
         {
-            new JsonObject
+            (JsonNode)new JsonObject
             {
                 ["type"] = "text",
                 ["text"] = result.Output
@@ -144,7 +144,7 @@ internal static class MistralRequestMapper
             {
                 case TextContent text:
                 {
-                    array.Add(new JsonObject
+                    array.Add((JsonNode)new JsonObject
                     {
                         ["type"] = "text",
                         ["text"] = text.Text
@@ -153,7 +153,7 @@ internal static class MistralRequestMapper
                 }
                 case ImageContent image:
                 {
-                    array.Add(MapImage(image));
+                    array.Add((JsonNode)MapImage(image));
                     break;
                 }
             }
@@ -178,14 +178,14 @@ internal static class MistralRequestMapper
             switch (content)
             {
                 case TextContent text:
-                    array.Add(new JsonObject
+                    array.Add((JsonNode)new JsonObject
                     {
                         ["type"] = "text",
                         ["text"] = text.Text
                     });
                     break;
                 case ImageContent image:
-                    array.Add(MapImage(image));
+                    array.Add((JsonNode)MapImage(image));
                     break;
             }
         }
@@ -229,10 +229,10 @@ internal static class MistralRequestMapper
             switch (content)
             {
                 case ReasoningContent reasoning:
-                    array.Add(MapReasoning(reasoning));
+                    array.Add((JsonNode)MapReasoning(reasoning));
                     break;
                 case TextContent text:
-                    array.Add(new JsonObject
+                    array.Add((JsonNode)new JsonObject
                     {
                         ["type"] = "text",
                         ["text"] = text.Text
@@ -248,7 +248,7 @@ internal static class MistralRequestMapper
     {
         var thinking = new JsonArray
         {
-            new JsonObject
+            (JsonNode)new JsonObject
             {
                 ["type"] = "text",
                 ["text"] = reasoning.Text ?? string.Empty

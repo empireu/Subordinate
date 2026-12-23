@@ -27,7 +27,7 @@ public sealed class StopRequest
     public static void Write(SessionPaths paths, string requestedBy, string source)
     {
         var request = new StopRequest { By = requestedBy, Source = source, RequestedAt = DateTimeOffset.UtcNow };
-        SessionStore.WriteAtomically(paths.StopFile, JsonSerializer.Serialize(request, SessionStore.RecordJsonOptions));
+        SessionStore.WriteAtomically(paths.StopFile, JsonSerializer.Serialize(request, SessionStore.JsonContext.StopRequest));
     }
 
     public static void Clear(SessionPaths paths)
@@ -59,7 +59,7 @@ public sealed class StopRequest
             }
 
             using var reader = new StreamReader(stream, Encoding.UTF8);
-            var request = JsonSerializer.Deserialize<StopRequest>(reader.ReadToEnd(), SessionStore.RecordJsonOptions);
+            var request = JsonSerializer.Deserialize(reader.ReadToEnd(), SessionStore.JsonContext.StopRequest);
             return request?.By == StopRequesters.User ? StopRequesters.User : StopRequesters.Supervisor;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
